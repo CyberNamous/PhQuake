@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PH Quake Watch — Live Philippine Seismic Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:        #09090f;
+      --surface:   #11111c;
+      --border:    #1e1e30;
+      --text:      #e8e6f0;
+      --muted:     #6b6882;
+      --accent:    #ff3d5a;
+      --amber:     #ffb830;
+      --green:     #2ecc8a;
+      --blue:      #4db8ff;
+      --purple:    #9b7ff4;
+      --font-head: 'Syne', sans-serif;
+      --font-mono: 'Space Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Scan-line overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 999; pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,.18) 2px,
+        rgba(0,0,0,.18) 4px
+      );
+    }
+
+    /* ── Pulsing grid background ── */
+    .grid-bg {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,61,90,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,61,90,.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      animation: gridPulse 8s ease-in-out infinite;
+    }
+    @keyframes gridPulse {
+      0%,100% { opacity: .6; }
+      50%      { opacity: 1; }
+    }
+
+    /* ── Layout ── */
+    .shell { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 0 24px 60px; }
+
+    /* ── Header ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 28px 0 20px;
+      border-bottom: 1px solid var(--border);
+      gap: 16px; flex-wrap: wrap;
+    }
+    .logo-group { display: flex; align-items: center; gap: 14px; }
+    .seismo-icon {
+      width: 44px; height: 44px; flex-shrink: 0;
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(255,61,90,.1);
+      animation: borderGlow 3s ease-in-out infinite;
+    }
+    @keyframes borderGlow {
+      0%,100% { box-shadow: 0 0 0 0 rgba(255,61,90,.3); }
+      50%      { box-shadow: 0 0 16px 4px rgba(255,61,90,.25); }
+    }
+    .seismo-icon svg { width: 24px; height: 24px; }
+
+    h1 { font-family: var(--font-head); font-size: clamp(1.1rem,2.5vw,1.5rem); font-weight: 800; letter-spacing: -.5px; }
+    h1 span { color: var(--accent); }
+
+    .live-badge {
+      display: flex; align-items: center; gap: 7px;
+      font-size: .72rem; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--green); font-weight: 700;
+    }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green);
+      animation: livePulse 1.4s ease-in-out infinite;
+    }
+    @keyframes livePulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: .4; transform: scale(.7); }
+    }
+
+    /* ── Stats bar ── */
+    .stats-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px; margin: 24px 0;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px 18px;
+      transition: border-color .2s;
+    }
+    .stat-card:hover { border-color: var(--accent); }
+    .stat-label { font-size: .65rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+    .stat-value { font-family: var(--font-head); font-size: 1.7rem; font-weight: 800; line-height: 1; }
+    .stat-value.red    { color: var(--accent); }
+    .stat-value.amber  { color: var(--amber); }
+    .stat-value.green  { color: var(--green); }
+    .stat-value.blue   { color: var(--blue); }
+    .stat-sub { font-size: .65rem; color: var(--muted); margin-top: 4px; }
+
+    /* ── Controls ── */
+    .controls {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      margin-bottom: 20px;
+    }
+    .filter-btn {
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); font-family: var(--font-mono); font-size: .72rem;
+      letter-spacing: .08em; text-transform: uppercase;
+      padding: 8px 16px; border-radius: 6px; cursor: pointer;
+      transition: all .15s;
+    }
+    .filter-btn:hover, .filter-btn.active {
+      background: rgba(255,61,90,.12); border-color: var(--accent); color: var(--text);
+    }
+    .refresh-btn {
+      margin-left: auto;
+      display: flex; align-items: center; gap: 7px;
+      background: var(--accent); border: none; color: #fff;
+      font-family: var(--font-mono); font-size: .72rem; font-weight: 700;
+      letter-spacing: .1em; text-transform: uppercase;
+      padding: 8px 18px; border-radius: 6px; cursor: pointer;
+      transition: opacity .15s;
+    }
+    .refresh-btn:hover { opacity: .85; }
+    .refresh-btn svg { width: 14px; height: 14px; }
+    .refresh-btn.spinning svg { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Main grid ── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 20px;
+    }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+    /* ── Map ── */
+    .map-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      min-height: 520px;
+      position: relative;
+    }
+    .map-wrap iframe {
+      width: 100%; height: 100%; min-height: 520px; border: none; display: block;
+    }
+    .map-label {
+      position: absolute; top: 12px; left: 12px; z-index: 10;
+      background: rgba(9,9,15,.85); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 12px;
+      font-size: .65rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+      backdrop-filter: blur(8px);
+    }
+
+    /* ── Quake list ── */
+    .quake-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex; flex-direction: column;
+      max-height: 560px;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      flex-shrink: 0;
+    }
+    .panel-title { font-family: var(--font-head); font-size: .85rem; font-weight: 700; letter-spacing: .02em; }
+    .quake-count { font-size: .7rem; color: var(--muted); }
+
+    .quake-list { overflow-y: auto; flex: 1; }
+    .quake-list::-webkit-scrollbar { width: 4px; }
+    .quake-list::-webkit-scrollbar-track { background: transparent; }
+    .quake-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .quake-item {
+      display: grid; grid-template-columns: 52px 1fr auto;
+      gap: 12px; align-items: center;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer; transition: background .15s;
+      animation: slideIn .3s ease both;
+    }
+    .quake-item:hover { background: rgba(255,255,255,.03); }
+    .quake-item:last-child { border-bottom: none; }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(10px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .mag-badge {
+      width: 52px; height: 52px; border-radius: 8px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-family: var(--font-head); font-weight: 800;
+      flex-shrink: 0;
+    }
+    .mag-badge .mag-num { font-size: 1.25rem; line-height: 1; }
+    .mag-badge .mag-scale { font-size: .55rem; letter-spacing: .05em; opacity: .7; }
+
+    .mag-minor  { background: rgba(46,204,138,.15); color: var(--green);  border: 1px solid rgba(46,204,138,.3); }
+    .mag-light  { background: rgba(77,184,255,.15); color: var(--blue);   border: 1px solid rgba(77,184,255,.3); }
+    .mag-moderate{ background: rgba(255,184,48,.15); color: var(--amber); border: 1px solid rgba(255,184,48,.3); }
+    .mag-strong { background: rgba(255,61,90,.15); color: var(--accent);  border: 1px solid rgba(255,61,90,.3); }
+    .mag-major  { background: rgba(255,61,90,.35); color: var(--accent);  border: 1px solid var(--accent); box-shadow: 0 0 12px rgba(255,61,90,.3); }
+
+    .quake-info { min-width: 0; }
+    .quake-place {
+      font-size: .78rem; font-weight: 700; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+    .quake-meta { font-size: .65rem; color: var(--muted); }
+    .quake-depth { font-size: .65rem; color: var(--purple); }
+
+    .quake-time { font-size: .65rem; color: var(--muted); text-align: right; white-space: nowrap; }
+
+    /* ── Loading / empty states ── */
+    .state-msg {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 48px 24px; gap: 12px; color: var(--muted); font-size: .8rem; text-align: center;
+    }
+    .state-msg svg { width: 36px; height: 36px; opacity: .3; }
+
+    /* ── Detail drawer ── */
+    .detail-drawer {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
+      background: var(--surface);
+      border-top: 2px solid var(--accent);
+      padding: 20px 24px 28px;
+      transform: translateY(110%);
+      transition: transform .3s cubic-bezier(.4,0,.2,1);
+      max-width: 680px; margin: 0 auto;
+      border-radius: 20px 20px 0 0;
+    }
+    .detail-drawer.open { transform: translateY(0); }
+    .drawer-close {
+      position: absolute; top: 14px; right: 18px;
+      background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1.2rem;
+    }
+    .drawer-mag {
+      font-family: var(--font-head); font-size: 3rem; font-weight: 800; line-height: 1;
+      margin-bottom: 4px;
+    }
+    .drawer-place { font-size: .9rem; color: var(--text); margin-bottom: 16px; }
+    .drawer-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+    .drawer-field label { font-size: .62rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+    .drawer-field p { font-size: .85rem; margin-top: 3px; }
+
+    /* ── Legend ── */
+    .legend {
+      display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
+      margin-top: 16px; padding: 12px 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      font-size: .65rem;
+    }
+    .legend-title { color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-right: 4px; }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+    /* ── Update ticker ── */
+    .ticker {
+      background: rgba(255,184,48,.07);
+      border: 1px solid rgba(255,184,48,.2);
+      border-radius: 8px; padding: 10px 16px;
+      font-size: .7rem; color: var(--amber); margin-bottom: 20px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .ticker-label { letter-spacing: .1em; text-transform: uppercase; font-weight: 700; flex-shrink: 0; }
+
+    /* ── Source note ── */
+    .source-note {
+      margin-top: 24px; font-size: .62rem; color: var(--muted);
+      line-height: 1.6; border-top: 1px solid var(--border); padding-top: 16px;
+    }
+    .source-note a { color: var(--blue); text-decoration: none; }
+    .source-note a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<div class="shell">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-group">
+      <div class="seismo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#ff3d5a" stroke-width="2" stroke-linecap="round">
+          <polyline points="2 12 6 12 7 4 9 20 11 10 13 15 14 12 22 12"/>
+        </svg>
+      </div>
+      <div>
+        <h1><span>PH</span> Quake Watch</h1>
+        <div style="font-size:.65rem;color:var(--muted);margin-top:2px;">Philippine Live Seismic Monitor</div>
+      </div>
+    </div>
+    <div class="live-badge">
+      <div class="live-dot"></div>
+      Live Feed
+    </div>
+  </header>
+
+  <!-- Ticker -->
+  <div class="ticker" id="ticker">
+    <span class="ticker-label">⚡ Status</span>
+    <span id="ticker-text">Initializing feed…</span>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-label">Total Events (30d)</div>
+      <div class="stat-value blue" id="stat-total">—</div>
+      <div class="stat-sub">Within Philippine region</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Strongest (30d)</div>
+      <div class="stat-value red" id="stat-max">—</div>
+      <div class="stat-sub" id="stat-max-loc">M magnitude</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Significant ≥ M5</div>
+      <div class="stat-value amber" id="stat-sig">—</div>
+      <div class="stat-sub">Last 30 days</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Last 24 Hours</div>
+      <div class="stat-value green" id="stat-24h">—</div>
+      <div class="stat-sub">All detectable events</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Avg. Depth</div>
+      <div class="stat-value" id="stat-depth" style="color:var(--purple)">—</div>
+      <div class="stat-sub">km below surface</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <span style="font-size:.65rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;">Filter:</span>
+    <button class="filter-btn active" data-filter="all">All</button>
+    <button class="filter-btn" data-filter="minor">M &lt; 3</button>
+    <button class="filter-btn" data-filter="light">M 3–4.9</button>
+    <button class="filter-btn" data-filter="moderate">M 5–5.9</button>
+    <button class="filter-btn" data-filter="strong">M 6+</button>
+    <button class="refresh-btn" id="refresh-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+        <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+      </svg>
+      Refresh
+    </button>
+  </div>
+
+  <!-- Main content grid -->
+  <div class="main-grid">
+    <!-- Map -->
+    <div class="map-wrap">
+      <div class="map-label">📍 Philippine Seismic Region</div>
+      <iframe
+        id="quake-map"
+        src="https://earthquake.usgs.gov/earthquakes/map/?extent=3.16,108.98&extent=21.96,130.43&listOnlyShown&map=false&search=%7B%22name%22%3A%22Search+Results%22%2C%22params%22%3A%7B%22starttime%22%3A%222020-01-01+00%3A00%3A00%22%2C%22minmagnitude%22%3A2.5%2C%22orderby%22%3A%22time%22%2C%22minlatitude%22%3A3%2C%22maxlatitude%22%3A22%2C%22minlongitude%22%3A109%2C%22maxlongitude%22%3A131%7D%7D"
+        title="USGS Earthquake Map – Philippines"
+        loading="lazy"
+        allow="geolocation"
+      ></iframe>
+    </div>
+
+    <!-- Event list -->
+    <div class="quake-panel">
+      <div class="panel-header">
+        <span class="panel-title">Recent Events</span>
+        <span class="quake-count" id="list-count">Loading…</span>
+      </div>
+      <div class="quake-list" id="quake-list">
+        <div class="state-msg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+          <span>Fetching seismic data…</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <span class="legend-title">Magnitude Scale:</span>
+    <div class="legend-item"><div class="legend-dot" style="background:#2ecc8a"></div> &lt; 3.0 Minor</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#4db8ff"></div> 3.0–4.9 Light</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ffb830"></div> 5.0–5.9 Moderate</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff3d5a"></div> 6.0–6.9 Strong</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff3d5a;box-shadow:0 0 6px #ff3d5a"></div> 7.0+ Major</div>
+  </div>
+
+  <!-- Source note -->
+  <div class="source-note">
+    <strong>Data Sources &amp; Limitations:</strong>
+    Earthquake data is sourced from the
+    <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php" target="_blank">USGS Earthquake Hazards Program GeoJSON Feed</a>
+    filtered to the Philippine seismic region (lat 3°–22°N, lon 109°–131°E).
+    PHIVOLCS does not currently expose a public machine-readable API or JSON feed — see the
+    <strong>Architecture Notes</strong> section below for how to integrate a PHIVOLCS scraper backend.
+    Data refreshes every 5 minutes automatically. All times shown in Philippine Standard Time (UTC+8).
+    This tool is for informational awareness only — always follow official PHIVOLCS and NDRRMC advisories.
+  </div>
+
+  <!-- Architecture notes -->
+  <details style="margin-top:24px;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+    <summary style="padding:14px 18px;cursor:pointer;font-family:var(--font-head);font-size:.9rem;font-weight:700;background:var(--surface);list-style:none;display:flex;justify-content:space-between;align-items:center;">
+      🛠 Architecture Notes — How to Add Real PHIVOLCS Data
+      <span style="font-size:.7rem;color:var(--muted);font-family:var(--font-mono)">click to expand</span>
+    </summary>
+    <div style="padding:20px 18px;background:var(--bg);font-size:.75rem;line-height:1.9;color:var(--muted);">
+      <p style="color:var(--text);margin-bottom:12px;"><strong>PHIVOLCS Data Access Reality</strong></p>
+      <p>PHIVOLCS (<a href="https://earthquake.phivolcs.dost.gov.ph/" target="_blank" style="color:var(--blue)">earthquake.phivolcs.dost.gov.ph</a>) publishes earthquake bulletins as HTML tables — there is no official public JSON/REST API. Three production approaches exist:</p>
+      <br>
+      <p style="color:var(--amber)"><strong>Option A — USGS GeoJSON (Current, No Backend)</strong></p>
+      <p>Endpoint: <code style="background:var(--surface);padding:2px 6px;border-radius:4px;">https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=3&maxlatitude=22&minlongitude=109&maxlongitude=131&minmagnitude=2&orderby=time&limit=100</code></p>
+      <p>✅ No backend needed. USGS CORS headers allow direct browser fetch. Slight delay vs PHIVOLCS (USGS is global; PHIVOLCS has more local stations).</p>
+      <br>
+      <p style="color:var(--amber)"><strong>Option B — PHIVOLCS HTML Scraper (Node.js backend)</strong></p>
+      <pre style="background:var(--surface);padding:12px;border-radius:6px;overflow-x:auto;color:var(--text);font-size:.7rem;margin:8px 0;">
+// server.js — Node + Express + Cheerio
+const express = require('express');
+const axios   = require('axios');
+const cheerio = require('cheerio');
+const cors    = require('cors');
+const app     = express();
+app.use(cors());
+
+app.get('/api/phivolcs', async (req, res) => {
+  const html = await axios.get(
+    'https://earthquake.phivolcs.dost.gov.ph/'
+  ).then(r => r.data);
+
+  const $ = cheerio.load(html);
+  const quakes = [];
+
+  $('table.MsoNormalTable tr').each((i, row) => {
+    if (i === 0) return; // skip header
+    const cols = $(row).find('td');
+    quakes.push({
+      datetime: $(cols[0]).text().trim(),
+      lat:      parseFloat($(cols[1]).text()),
+      lon:      parseFloat($(cols[2]).text()),
+      depth:    parseFloat($(cols[3]).text()),
+      magnitude:parseFloat($(cols[4]).text()),
+      location: $(cols[5]).text().trim(),
+    });
+  });
+
+  res.json({ source: 'PHIVOLCS', quakes });
+});
+
+app.listen(3000);</pre>
+      <p>Deploy to <strong>Render</strong> or <strong>Railway</strong> (free tier). Then replace the USGS fetch URL in this file with <code>https://your-api.onrender.com/api/phivolcs</code>.</p>
+      <br>
+      <p style="color:var(--amber)"><strong>Option C — PHIVOLCS via allorigins.win Proxy (No Backend, Fragile)</strong></p>
+      <pre style="background:var(--surface);padding:12px;border-radius:6px;overflow-x:auto;color:var(--text);font-size:.7rem;margin:8px 0;">
+const url = 'https://api.allorigins.win/get?url=' +
+  encodeURIComponent('https://earthquake.phivolcs.dost.gov.ph/');
+const raw = await fetch(url).then(r => r.json());
+// raw.contents = raw HTML string — parse with DOMParser</pre>
+      <p>⚠️ Third-party proxy, not recommended for production.</p>
+      <br>
+      <p style="color:var(--green)"><strong>local-data.json — For Offline / Demo Use</strong></p>
+      <p>Drop a <code>local-data.json</code> file in the same folder as this HTML with the structure below, and this app will load it automatically as a fallback:</p>
+      <pre style="background:var(--surface);padding:12px;border-radius:6px;overflow-x:auto;color:var(--text);font-size:.7rem;margin:8px 0;">
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "mag": 5.2,
+        "place": "12km NNE of Catbalogan, Philippines",
+        "time": 1700000000000,
+        "depth": 10,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/..."
+      },
+      "geometry": { "type": "Point", "coordinates": [124.88, 11.86, 10] }
+    }
+  ]
+}</pre>
+    </div>
+  </details>
+
+</div><!-- /shell -->
+
+<!-- Detail drawer -->
+<div class="detail-drawer" id="detail-drawer">
+  <button class="drawer-close" id="drawer-close">✕</button>
+  <div class="drawer-mag" id="d-mag">—</div>
+  <div class="drawer-place" id="d-place">—</div>
+  <div class="drawer-grid">
+    <div class="drawer-field"><label>Date &amp; Time (PST)</label><p id="d-time">—</p></div>
+    <div class="drawer-field"><label>Depth</label><p id="d-depth">—</p></div>
+    <div class="drawer-field"><label>Coordinates</label><p id="d-coords">—</p></div>
+  </div>
+  <a id="d-link" href="#" target="_blank" style="display:inline-block;margin-top:16px;font-size:.72rem;color:var(--blue);">→ View full report on USGS</a>
+</div>
+
+<script>
+// ── Config ──────────────────────────────────────────────────────────────
+const PH_BOUNDS = { minLat: 3, maxLat: 22, minLon: 109, maxLon: 131 };
+const USGS_BASE = 'https://earthquake.usgs.gov/fdsnws/event/1/query';
+const REFRESH_MS = 5 * 60 * 1000; // 5 minutes
+const PST_OFFSET = 8 * 60 * 60 * 1000;
+
+let allQuakes = [];
+let activeFilter = 'all';
+
+// ── Helpers ──────────────────────────────────────────────────────────────
+function toPST(epochMs) {
+  const d = new Date(epochMs + PST_OFFSET);
+  return d.toISOString().replace('T',' ').slice(0,19) + ' PST';
+}
+function timeAgo(epochMs) {
+  const diff = Date.now() - epochMs;
+  const m = Math.floor(diff / 60000);
+  if (m < 1)  return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h/24)}d ago`;
+}
+function magClass(m) {
+  if (m >= 7)   return 'mag-major';
+  if (m >= 6)   return 'mag-strong';
+  if (m >= 5)   return 'mag-moderate';
+  if (m >= 3)   return 'mag-light';
+  return 'mag-minor';
+}
+function magColor(m) {
+  if (m >= 7)   return '#ff3d5a';
+  if (m >= 6)   return '#ff3d5a';
+  if (m >= 5)   return '#ffb830';
+  if (m >= 3)   return '#4db8ff';
+  return '#2ecc8a';
+}
+function filterMatches(mag) {
+  switch (activeFilter) {
+    case 'minor':    return mag < 3;
+    case 'light':    return mag >= 3 && mag < 5;
+    case 'moderate': return mag >= 5 && mag < 6;
+    case 'strong':   return mag >= 6;
+    default:         return true;
+  }
+}
+
+// ── Fetch ─────────────────────────────────────────────────────────────────
+async function fetchQuakes() {
+  const btn = document.getElementById('refresh-btn');
+  btn.classList.add('spinning');
+  setTicker('Fetching latest seismic data from USGS…');
+
+  const thirtyDaysAgo = new Date(Date.now() - 30*24*60*60*1000).toISOString().slice(0,10);
+  const params = new URLSearchParams({
+    format: 'geojson',
+    starttime: thirtyDaysAgo,
+    minlatitude:  PH_BOUNDS.minLat,
+    maxlatitude:  PH_BOUNDS.maxLat,
+    minlongitude: PH_BOUNDS.minLon,
+    maxlongitude: PH_BOUNDS.maxLon,
+    minmagnitude: 1.5,
+    orderby: 'time',
+    limit: 200
+  });
+
+  try {
+    const res = await fetch(`${USGS_BASE}?${params}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    allQuakes = data.features || [];
+    renderAll();
+    setTicker(`Feed updated · ${allQuakes.length} events loaded · Auto-refresh in 5 min`);
+  } catch (err) {
+    // Try local-data.json fallback
+    try {
+      const res = await fetch('./local-data.json');
+      const data = await res.json();
+      allQuakes = data.features || [];
+      renderAll();
+      setTicker('⚠ Using local-data.json (USGS unreachable)');
+    } catch {
+      setTicker('⚠ Could not load data. Check network or drop local-data.json here.');
+      document.getElementById('quake-list').innerHTML = `
+        <div class="state-msg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span>Unable to load data.<br>See architecture notes below.</span>
+        </div>`;
+    }
+  }
+
+  btn.classList.remove('spinning');
+}
+
+// ── Render ────────────────────────────────────────────────────────────────
+function renderAll() {
+  updateStats();
+  renderList();
+}
+
+function updateStats() {
+  const total = allQuakes.length;
+  document.getElementById('stat-total').textContent = total;
+
+  const sig = allQuakes.filter(f => f.properties.mag >= 5).length;
+  document.getElementById('stat-sig').textContent = sig;
+
+  const now = Date.now();
+  const h24 = allQuakes.filter(f => now - f.properties.time < 86400000).length;
+  document.getElementById('stat-24h').textContent = h24;
+
+  if (total > 0) {
+    const strongest = allQuakes.reduce((a,b) =>
+      (b.properties.mag > a.properties.mag ? b : a));
+    document.getElementById('stat-max').textContent = `M${strongest.properties.mag.toFixed(1)}`;
+    const loc = strongest.properties.place || '';
+    document.getElementById('stat-max-loc').textContent =
+      loc.length > 32 ? loc.slice(0,32)+'…' : loc;
+
+    const avgDepth = (allQuakes.reduce((s,f) =>
+      s + (f.geometry?.coordinates?.[2] || 0), 0) / total).toFixed(0);
+    document.getElementById('stat-depth').textContent = `${avgDepth} km`;
+  }
+}
+
+function renderList() {
+  const filtered = allQuakes.filter(f => filterMatches(f.properties.mag));
+  const list = document.getElementById('quake-list');
+  document.getElementById('list-count').textContent = `${filtered.length} events`;
+
+  if (filtered.length === 0) {
+    list.innerHTML = `<div class="state-msg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>No events match this filter.</span></div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map((f, i) => {
+    const p = f.properties;
+    const mag = (p.mag || 0).toFixed(1);
+    const depth = f.geometry?.coordinates?.[2]?.toFixed(0) ?? '?';
+    const place = p.place || 'Unknown location';
+    const cls = magClass(p.mag || 0);
+    return `
+      <div class="quake-item" data-idx="${i}" style="animation-delay:${Math.min(i*30,300)}ms">
+        <div class="mag-badge ${cls}">
+          <span class="mag-num">${mag}</span>
+          <span class="mag-scale">Mw</span>
+        </div>
+        <div class="quake-info">
+          <div class="quake-place">${place}</div>
+          <div class="quake-meta">${toPST(p.time)}</div>
+          <div class="quake-depth">⬇ ${depth} km depth</div>
+        </div>
+        <div class="quake-time">${timeAgo(p.time)}</div>
+      </div>`;
+  }).join('');
+
+  // Bind drawer
+  list.querySelectorAll('.quake-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const filtered2 = allQuakes.filter(f => filterMatches(f.properties.mag));
+      openDrawer(filtered2[+el.dataset.idx]);
+    });
+  });
+}
+
+// ── Drawer ────────────────────────────────────────────────────────────────
+function openDrawer(feature) {
+  const p = feature.properties;
+  const coords = feature.geometry?.coordinates;
+  const mag = (p.mag || 0).toFixed(1);
+  const cls = magClass(p.mag || 0);
+  const color = magColor(p.mag || 0);
+
+  document.getElementById('d-mag').textContent = `M ${mag}`;
+  document.getElementById('d-mag').style.color = color;
+  document.getElementById('d-place').textContent = p.place || 'Unknown location';
+  document.getElementById('d-time').textContent = toPST(p.time);
+  document.getElementById('d-depth').textContent = coords ? `${coords[2].toFixed(1)} km` : '—';
+  document.getElementById('d-coords').textContent = coords ? `${coords[1].toFixed(3)}°N, ${coords[0].toFixed(3)}°E` : '—';
+  document.getElementById('d-link').href = p.url || '#';
+  document.getElementById('detail-drawer').classList.add('open');
+}
+
+document.getElementById('drawer-close').addEventListener('click', () => {
+  document.getElementById('detail-drawer').classList.remove('open');
+});
+
+// ── Ticker ────────────────────────────────────────────────────────────────
+function setTicker(msg) {
+  document.getElementById('ticker-text').textContent = msg;
+}
+
+// ── Filter buttons ────────────────────────────────────────────────────────
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFilter = btn.dataset.filter;
+    renderList();
+  });
+});
+
+document.getElementById('refresh-btn').addEventListener('click', fetchQuakes);
+
+// ── Auto-refresh ──────────────────────────────────────────────────────────
+fetchQuakes();
+setInterval(fetchQuakes, REFRESH_MS);
+
+// ── Live clock in ticker ──────────────────────────────────────────────────
+setInterval(() => {
+  const now = new Date(Date.now() + PST_OFFSET);
+  const ts = now.toISOString().replace('T',' ').slice(0,19);
+  const tickerEl = document.getElementById('ticker-text');
+  if (tickerEl.textContent.startsWith('Feed updated')) {
+    // update next-refresh countdown
+    // leave as-is; refresh will update it
+  }
+}, 10000);
+</script>
+</body>
+</html>
